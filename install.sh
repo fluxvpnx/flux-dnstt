@@ -167,6 +167,35 @@ ln -sf "${INSTALL_DIR}/menu" "$ALT_LINK"
 ok "$(msg "Atalhos criados em $BIN_LINK e $ALT_LINK" "Shortcuts created at $BIN_LINK and $ALT_LINK" "Accesos directos creados en $BIN_LINK y $ALT_LINK")"
 save_language
 
+# ── Validação de Glue AAAA (IPv6) ─────────────────────────────────────────────
+check_aaaa_glue_warning() {
+    local env_file="" domain=""
+    for f in /etc/flux-protocol/dnstt.env /etc/flux-dnstt/config.env; do
+        if [[ -r "$f" ]]; then
+            env_file="$f"
+            break
+        fi
+    done
+    [[ -z "$env_file" ]] && return 0
+    domain="$(grep -E '^FLUX_DNSTT_DOMAIN=' "$env_file" 2>/dev/null | head -n1 | cut -d= -f2- | tr -d "\"' \r" || true)"
+    [[ -z "$domain" ]] && return 0
+    command -v getent >/dev/null 2>&1 || return 0
+    local published_v6 local_v6 addr
+    published_v6="$(getent ahostsv6 "$domain" 2>/dev/null | awk '{print $1}' | grep -E ':' | grep -vE '^(::1$|fe80:|fc|fd|ff)' | sort -u || true)"
+    [[ -z "$published_v6" ]] && return 0
+    local_v6="$(ip -6 addr show scope global 2>/dev/null | awk '/inet6/ {split($2,a,"/"); print a[1]}' | sort -u || true)"
+    while IFS= read -r addr; do
+        [[ -z "$addr" ]] && continue
+        if ! grep -Fxq "$addr" <<< "$local_v6"; then
+            warn "$(msg \
+                "Aviso DNS: ${domain} publica AAAA (${addr}) não encontrado nesta VPS — resolvers podem tentar IPv6 sem resposta e degradar o SlowDNS em >90%. Remova o AAAA ou habilite IPv6 na VPS." \
+                "DNS warning: ${domain} publishes AAAA (${addr}) not found on this VPS — resolvers may try unreachable IPv6 and degrade SlowDNS by >90%. Remove the AAAA record or enable IPv6 on this VPS." \
+                "Aviso DNS: ${domain} publica AAAA (${addr}) no encontrado en esta VPS — los resolvers pueden intentar IPv6 sin respuesta y degradar SlowDNS en >90%. Elimine el registro AAAA o habilite IPv6 en la VPS.")"
+            break
+        fi
+    done <<< "$published_v6"
+}
+
 # ── Reinício Automático em Atualizações/Reinstalação ──────────────────────────
 if $IS_UPDATE || $WAS_RUNNING; then
     if [[ -f "/etc/systemd/system/flux-dnstt.service" ]]; then
@@ -174,6 +203,7 @@ if $IS_UPDATE || $WAS_RUNNING; then
         systemctl daemon-reload 2>/dev/null || true
         if systemctl restart flux-dnstt 2>/dev/null; then
             ok "$(msg "Serviço 'flux-dnstt' reiniciado com sucesso!" "Service 'flux-dnstt' restarted successfully!" "¡Servicio 'flux-dnstt' reiniciado correctamente!")"
+            check_aaaa_glue_warning || true
         else
             warn "$(msg "Não foi possível reiniciar 'flux-dnstt' automaticamente. Verifique: systemctl status flux-dnstt" "Could not restart 'flux-dnstt' automatically. Check: systemctl status flux-dnstt" "No se pudo reiniciar 'flux-dnstt' automáticamente. Revise: systemctl status flux-dnstt")"
         fi
