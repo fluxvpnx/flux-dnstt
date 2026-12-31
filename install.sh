@@ -196,10 +196,10 @@ check_aaaa_glue_warning() {
     done <<< "$published_v6"
 }
 
-# ── Reinício Automático em Atualizações/Reinstalação ──────────────────────────
-if $IS_UPDATE || $WAS_RUNNING; then
+# ── Reinício Automático apenas se o serviço já estava ativo ───────────────────
+if $WAS_RUNNING; then
     if [[ -f "/etc/systemd/system/flux-dnstt.service" ]]; then
-        info "$(msg "Atualização detectada. Reiniciando serviço 'flux-dnstt'..." "Update detected. Restarting 'flux-dnstt'..." "Actualización detectada. Reiniciando 'flux-dnstt'...")"
+        info "$(msg "Serviço ativo detectado. Reiniciando 'flux-dnstt'..." "Running service detected. Restarting 'flux-dnstt'..." "Servicio activo detectado. Reiniciando 'flux-dnstt'...")"
         systemctl daemon-reload 2>/dev/null || true
         if systemctl restart flux-dnstt 2>/dev/null; then
             ok "$(msg "Serviço 'flux-dnstt' reiniciado com sucesso!" "Service 'flux-dnstt' restarted successfully!" "¡Servicio 'flux-dnstt' reiniciado correctamente!")"
